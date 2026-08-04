@@ -17,6 +17,9 @@ const ROOT = path.resolve(String(process.env.AI_BRIDGE_ROOT || cfg.root || proce
 const POLL_MS = Math.max(1500, Number(process.env.AI_BRIDGE_POLL_MS || cfg.pollMs) || 3000);
 const MAX_READ = 100_000;   // 讀檔回傳上限（字元）
 const MAX_FILE = 300_000;   // 允許讀的檔案大小上限（bytes）
+// system.run_command 白名單：空＝停用（安全預設）。config.allowCommands 或 AI_BRIDGE_ALLOW_CMDS=npm,git,node
+const ALLOW_CMDS = (Array.isArray(cfg.allowCommands) ? cfg.allowCommands
+  : String(process.env.AI_BRIDGE_ALLOW_CMDS || "").split(",")).map((s) => String(s).trim().toLowerCase()).filter(Boolean);
 
 if (typeof fetch !== "function") {
   console.error("需要 Node 18+（內建 fetch）。請升級 Node。");
@@ -58,8 +61,23 @@ const executors = {
     fs.writeFileSync(file, String(args.content ?? ""), "utf8");
     return { path: file, written: true, bytes: Buffer.byteLength(String(args.content ?? "")) };
   },
+  // system.run_command 屬 risk=dangerous，伺服器端已強制 approval；這裡再加白名單＋擋 shell 串接（縱深防禦）。
+  "system.run_command": async (args) => {
+    const command = String(args.command || "").trim();
+    if (!command) throw new Error("缺 command");
+    if (!ALLOW_CMDS.length) throw new Error("system.run_command 未啟用：在 config.json 設 allowCommands 白名單（如 [\"npm\",\"git\",\"node\"]）才開");
+    if (/[;&|`$><\n\r]/.test(command)) throw new Error("指令含不允許的字元（禁止 ; & | ` $ 重導向/串接）");
+    const exe = command.split(/\s+/)[0].toLowerCase().replace(/^.*[\\/]/, "").replace(/\.(exe|cmd|bat)$/, "");
+    if (!ALLOW_CMDS.includes(exe)) throw new Error(`指令「${exe}」不在白名單 allowCommands`);
+    const { exec } = require("child_process");
+    return await new Promise((resolve) => {
+      exec(command, { cwd: ROOT, timeout: 60_000, maxBuffer: 1024 * 1024, windowsHide: true }, (err, stdout, stderr) => {
+        resolve({ command, exitCode: err ? (err.code ?? 1) : 0, stdout: String(stdout).slice(0, 20_000), stderr: String(stderr).slice(0, 10_000) });
+      });
+    });
+  },
 };
-const NOT_IMPLEMENTED = new Set(["browser.open", "browser.click", "browser.type", "browser.screenshot", "system.run_command"]);
+const NOT_IMPLEMENTED = new Set(["browser.open", "browser.click", "browser.type", "browser.screenshot"]);
 
 async function report(callId, ok, result) {
   try {
@@ -101,6 +119,6 @@ async function poll() {
 console.log(`AI 島桌面助手已啟動`);
 console.log(`  伺服器：${BASE_URL}`);
 console.log(`  白名單資料夾：${ROOT}`);
-console.log(`  輪詢間隔：${POLL_MS}ms · 已實作：filesystem.list/read/write（browser.*/system.run_command 下一版）`);
+console.log(`  輪詢間隔：${POLL_MS}ms · filesystem.list/read/write ✓ · system.run_command ${ALLOW_CMDS.length ? "✓ 白名單:" + ALLOW_CMDS.join("/") : "（未啟用，設 allowCommands 才開）"} · browser.* 下一版`);
 setInterval(poll, POLL_MS);
 poll();
