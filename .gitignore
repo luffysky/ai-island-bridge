@@ -1,3 +1,7 @@
 node_modules/
 config.json
 *.log
+*.exe
+*.blob
+ai-island-bridge
+dist/
