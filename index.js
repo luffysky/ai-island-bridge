@@ -105,7 +105,42 @@ const executors = {
     const buf = await page.screenshot({ type: "png" });
     return { image_base64: buf.toString("base64"), url: page.url() };
   },
+  // ── Android（adb）2.9.6：低風險六件。用 execFileSync + 參數陣列（不經 shell）杜絕注入；禁任意點擊/輸入密碼。──
+  "android.list_devices": async () => {
+    const out = adbRun(["devices", "-l"]).toString();
+    const devices = out.split(/\r?\n/).slice(1).map((l) => l.trim()).filter((l) => l && !l.startsWith("*"))
+      .map((l) => { const id = l.split(/\s+/)[0]; return { id, info: l }; }).filter((d) => d.id);
+    return { count: devices.length, devices };
+  },
+  "android.open_url": async (args) => {
+    const url = String(args.url || "");
+    if (!/^https?:\/\//.test(url)) throw new Error("url 需 http(s):// 開頭");
+    adbRun([...adbTarget(args), "shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", url]);
+    return { opened: url };
+  },
+  "android.open_app": async (args) => {
+    const pkg = String(args.packageName || "");
+    if (!/^[a-zA-Z][a-zA-Z0-9_.]+$/.test(pkg)) throw new Error("packageName 格式不正確");
+    adbRun([...adbTarget(args), "shell", "monkey", "-p", pkg, "-c", "android.intent.category.LAUNCHER", "1"]);
+    return { opened: pkg };
+  },
+  "android.home": async (args) => { adbRun([...adbTarget(args), "shell", "input", "keyevent", "3"]); return { ok: true }; },
+  "android.back": async (args) => { adbRun([...adbTarget(args), "shell", "input", "keyevent", "4"]); return { ok: true }; },
+  "android.screenshot": async (args) => {
+    const buf = adbRun([...adbTarget(args), "exec-out", "screencap", "-p"], { maxBuffer: 16 * 1024 * 1024 });
+    return { image_base64: buf.toString("base64") };
+  },
 };
+// adb 目標手機（省略＝第一台）；execFileSync 不經 shell → deviceId 不會被注入。
+function adbTarget(args) { const id = String((args && args.deviceId) || "").trim(); return id ? ["-s", id] : []; }
+function adbRun(args, opts = {}) {
+  const { execFileSync } = require("child_process");
+  try { return execFileSync("adb", args, { timeout: 20_000, windowsHide: true, ...opts }); }
+  catch (e) {
+    if (e && e.code === "ENOENT") throw new Error("找不到 adb：請安裝 Android Platform Tools 並把 adb 加入 PATH");
+    throw new Error(String((e && (e.stderr || e.message)) || e).slice(0, 300));
+  }
+}
 const NOT_IMPLEMENTED = new Set();   // 目前工具都有實作；保留給未來 stub
 
 // 桌面瀏覽器（Playwright）：延遲載入——只有真的用到 browser.* 才需要裝，base 安裝保持輕量。
@@ -162,6 +197,6 @@ async function poll() {
 console.log(`AI 島桌面助手已啟動`);
 console.log(`  伺服器：${BASE_URL}`);
 console.log(`  白名單資料夾：${ROOT}`);
-console.log(`  輪詢間隔：${POLL_MS}ms · filesystem.list/read/write ✓ · system.run_command ${ALLOW_CMDS.length ? "✓ 白名單:" + ALLOW_CMDS.join("/") : "（未啟用）"} · browser.* ✓（需 Playwright）`);
+console.log(`  輪詢間隔：${POLL_MS}ms · filesystem.list/read/write ✓ · system.run_command ${ALLOW_CMDS.length ? "✓ 白名單:" + ALLOW_CMDS.join("/") : "（未啟用）"} · browser.* ✓（需 Playwright）· android.* ✓（需 adb）`);
 setInterval(poll, POLL_MS);
 poll();
