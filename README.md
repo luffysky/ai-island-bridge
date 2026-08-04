@@ -40,5 +40,6 @@ npm start
 
 - ✅ 輪詢 + 回報 + `filesystem.list/read/write`（白名單資料夾）
 - ✅ `system.run_command`（**預設停用**；`config.allowCommands` 設白名單如 `["npm","git","node"]` 才開；擋 shell 串接/重導向；限白名單資料夾內執行）
-- ⬜ `browser.*`（Playwright headless）、Windows `.exe` 打包、Android ADB
+- ✅ `browser.*`（open/click/type/screenshot，Playwright headless）——**延遲載入**，要用先 `npm i playwright && npx playwright install chromium`（沒裝時收到會回明確錯誤、不影響其他工具）
+- ⬜ Windows `.exe` 打包、Android ADB、Realtime/WebSocket 傳輸
 - ＊緊急停止：AI 島端「⏹ 全部停止」會把待辦命令整批取消，桌面助手下次輪詢就不會再領到。

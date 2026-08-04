@@ -76,8 +76,51 @@ const executors = {
       });
     });
   },
+  "browser.open": async (args) => {
+    const url = String(args.url || "");
+    if (!/^https?:\/\//.test(url)) throw new Error("url 需 http(s):// 開頭");
+    const page = await getPage();
+    await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 });
+    await page.waitForTimeout(800);
+    const text = String(await page.evaluate(() => document.body && document.body.innerText || "")).replace(/\s+/g, " ").trim().slice(0, 4000);
+    return { url: page.url(), title: await page.title(), text };
+  },
+  "browser.click": async (args) => {
+    const page = await getPage();
+    await page.getByText(String(args.text || ""), { exact: false }).first().click({ timeout: 10_000 });
+    await page.waitForTimeout(500);
+    return { clicked: args.text, url: page.url(), title: await page.title() };
+  },
+  "browser.type": async (args) => {
+    const page = await getPage();
+    const sel = String(args.selector || ""), t = String(args.text || "");
+    let loc = page.locator(sel).first();
+    try { await loc.waitFor({ timeout: 1500 }); }
+    catch { loc = page.getByPlaceholder(sel).or(page.getByLabel(sel)).first(); }
+    await loc.fill(t, { timeout: 10_000 });
+    return { typed: t, into: sel };
+  },
+  "browser.screenshot": async () => {
+    const page = await getPage();
+    const buf = await page.screenshot({ type: "png" });
+    return { image_base64: buf.toString("base64"), url: page.url() };
+  },
 };
-const NOT_IMPLEMENTED = new Set(["browser.open", "browser.click", "browser.type", "browser.screenshot"]);
+const NOT_IMPLEMENTED = new Set();   // 目前工具都有實作；保留給未來 stub
+
+// 桌面瀏覽器（Playwright）：延遲載入——只有真的用到 browser.* 才需要裝，base 安裝保持輕量。
+let _browser = null, _page = null;
+async function getPage() {
+  if (_page) { try { await _page.title(); return _page; } catch { _page = null; _browser = null; } }
+  let pw;
+  try { pw = require("playwright"); }
+  catch { throw new Error("要用 browser.* 需先安裝：npm i playwright && npx playwright install chromium"); }
+  _browser = await pw.chromium.launch({ headless: true });
+  const ctx = await _browser.newContext({ locale: "zh-TW", viewport: { width: 1280, height: 900 } });
+  _page = await ctx.newPage();
+  return _page;
+}
+process.on("exit", () => { try { if (_browser) _browser.close(); } catch { /* ignore */ } });
 
 async function report(callId, ok, result) {
   try {
@@ -119,6 +162,6 @@ async function poll() {
 console.log(`AI 島桌面助手已啟動`);
 console.log(`  伺服器：${BASE_URL}`);
 console.log(`  白名單資料夾：${ROOT}`);
-console.log(`  輪詢間隔：${POLL_MS}ms · filesystem.list/read/write ✓ · system.run_command ${ALLOW_CMDS.length ? "✓ 白名單:" + ALLOW_CMDS.join("/") : "（未啟用，設 allowCommands 才開）"} · browser.* 下一版`);
+console.log(`  輪詢間隔：${POLL_MS}ms · filesystem.list/read/write ✓ · system.run_command ${ALLOW_CMDS.length ? "✓ 白名單:" + ALLOW_CMDS.join("/") : "（未啟用）"} · browser.* ✓（需 Playwright）`);
 setInterval(poll, POLL_MS);
 poll();
