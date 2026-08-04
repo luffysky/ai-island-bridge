@@ -181,22 +181,36 @@ async function runCall(c) {
 
 let polling = false;
 async function poll() {
-  if (polling) return;
+  if (polling) return 0;
   polling = true;
   try {
     const r = await fetch(`${BASE_URL}/api/agent/bridge/poll`, { headers: { Authorization: `Bearer ${TOKEN}` } });
     if (r.status === 401) { console.error("device token 無效或已被撤銷，請重新配對。"); process.exit(1); }
-    if (!r.ok) return;
+    if (!r.ok) return 0;
     const data = await r.json();
-    for (const c of data.calls || []) await runCall(c);
+    const calls = data.calls || [];
+    for (const c of calls) await runCall(c);
+    return calls.length;
   } catch (e) {
     console.error("poll 錯誤:", e.message);
+    return 0;
   } finally { polling = false; }
+}
+
+// 2.9.7 自適應輪詢：有工作→立刻再撈（次秒級延遲）；閒置→逐步退避到上限，省流量。
+// （真 Supabase Realtime/WebSocket 需 device-token→JWT 或專用 WS server，屬另立架構工程。）
+const FAST_MS = 700;
+const MAX_MS = Math.max(POLL_MS, 6000);
+let idle = 0;
+async function loop() {
+  const n = await poll();
+  idle = n > 0 ? 0 : idle + 1;
+  const delay = n > 0 ? FAST_MS : Math.min(POLL_MS + idle * 500, MAX_MS);
+  setTimeout(loop, delay);
 }
 
 console.log(`AI 島桌面助手已啟動`);
 console.log(`  伺服器：${BASE_URL}`);
 console.log(`  白名單資料夾：${ROOT}`);
-console.log(`  輪詢間隔：${POLL_MS}ms · filesystem.list/read/write ✓ · system.run_command ${ALLOW_CMDS.length ? "✓ 白名單:" + ALLOW_CMDS.join("/") : "（未啟用）"} · browser.* ✓（需 Playwright）· android.* ✓（需 adb）`);
-setInterval(poll, POLL_MS);
-poll();
+console.log(`  自適應輪詢：忙 ${FAST_MS}ms／閒 ${POLL_MS}–${MAX_MS}ms · filesystem.list/read/write ✓ · system.run_command ${ALLOW_CMDS.length ? "✓ 白名單:" + ALLOW_CMDS.join("/") : "（未啟用）"} · browser.* ✓（需 Playwright）· android.* ✓（需 adb）`);
+loop();

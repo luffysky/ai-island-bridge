@@ -64,5 +64,5 @@ iOS 的沙盒**禁止**這支程式的核心功能（讀寫任意資料夾、執
 - ✅ `browser.*`（open/click/type/screenshot，Playwright headless）——**延遲載入**，要用先 `npm i playwright && npx playwright install chromium`（沒裝時收到會回明確錯誤、不影響其他工具）
 - ✅ `android.*`（list_devices/open_url/open_app/home/back/screenshot，透過 **adb**）——需安裝 Android Platform Tools 並把 `adb` 加入 PATH、手機開 USB 偵錯並授權。**低風險六件、禁任意點擊/輸入密碼**；`execFileSync` 不經 shell 杜絕注入。
 - ✅ 打包：`npm run build`（Node SEA）；三平台 release 見 `.github/workflows/release.yml`
-- ⬜ Realtime/WebSocket 傳輸（目前輪詢）
+- ✅ 自適應輪詢（忙碌次秒級、閒置退避省流量）；真 Realtime/WebSocket 需 device-token→JWT 或專用 WS server（另立架構）
 - ＊緊急停止：AI 島端「⏹ 全部停止」會把待辦命令整批取消，桌面助手下次輪詢就不會再領到。
