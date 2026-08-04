@@ -1,0 +1,67 @@
+name: Build & release binaries
+
+# 推一個 v* tag（或手動 Run）→ 在 Windows / macOS / Linux 三種雲端 runner 各打包一份，
+# 上傳到 GitHub Release。→ 不用自己有 Mac，macos-latest 免費幫你 build Mac 版。
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            plat: win
+            ext: ".exe"
+          - os: macos-latest
+            plat: mac
+            ext: ""
+          - os: ubuntu-latest
+            plat: linux
+            ext: ""
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Build SEA binary
+        run: node build.mjs
+      - name: Package (binary + 範例設定)
+        shell: bash
+        run: |
+          mkdir -p "dist/ai-island-bridge-${{ matrix.plat }}"
+          cp "ai-island-bridge${{ matrix.ext }}" "dist/ai-island-bridge-${{ matrix.plat }}/"
+          cp config.example.json README.md "dist/ai-island-bridge-${{ matrix.plat }}/"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ai-island-bridge-${{ matrix.plat }}
+          path: dist/ai-island-bridge-${{ matrix.plat }}/*
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/')
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+      - name: Zip each platform
+        run: |
+          cd dist
+          for d in */; do (cd "$d" && zip -r "../${d%/}.zip" .); done
+          ls -la
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.zip
+          body: |
+            AI 島桌面助手（Bridge）— Windows / macOS / Linux 三平台。
+            下載對應 zip → 解壓 → 複製 config.example.json 成 config.json 填 token 與白名單資料夾 → 執行。
+            ＊macOS 為 ad-hoc 簽章：首次執行右鍵→打開；正式 notarization 需 Apple Developer 帳號。
+            ＊browser.* 需另裝 Playwright；filesystem/system 內建可用。

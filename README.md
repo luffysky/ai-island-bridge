@@ -32,9 +32,30 @@ npm start
 
 看到「已啟動 + 白名單資料夾」就是連上了。分身在雲端派本機工具時，這裡會印出 `✓ filesystem.read` 等紀錄。
 
-## 打包成 Windows `.exe`（免裝 Node）
+## 打包成單一執行檔（免裝 Node）
 
-之後用 Node SEA（`--experimental-sea-config`）或 `pkg` 打包成單一 `.exe`，放到 **Releases**；使用者下載 zip、填 `config.json`、雙擊執行即可。（待 §2.9.5）
+用 **Node SEA**（Node 20+ 內建）把 `index.js` 打包成單一可執行檔：
+
+```bash
+npm run build     # 在哪個作業系統跑，就產出那個系統的檔
+```
+
+- **Windows**：在 Windows 跑 → `ai-island-bridge.exe`。
+- **macOS / Linux**：在該系統跑 → 對應的執行檔。
+
+### 三平台一次搞定（不用自己有 Mac）
+推一個 `v*` tag 或到 Actions 手動 Run `release.yml` → GitHub Actions 用 **Windows / macOS / Linux 三種雲端 runner** 各打包一份、上傳到 **Releases**。**`macos-latest` 免費幫你 build Mac 版**，所以你**不需要擁有 Mac**。
+
+```bash
+git tag v0.1.0 && git push origin v0.1.0
+```
+
+### 為什麼沒有 iOS？
+iOS 的沙盒**禁止**這支程式的核心功能（讀寫任意資料夾、執行終端指令、常駐背景），所以 **iOS 做不出等效的桌面助手**，也不是硬體問題——是平台限制。未來「手機控制電腦」時，iOS 只當**遠端/語音觸發端**（就是用 Safari 開 AI 島網頁，不需要原生 App）。
+
+### 簽章
+- **Windows**：未簽章的 exe 首次執行 SmartScreen 會提示（更多資訊→仍要執行）。正式簽章需買憑證。
+- **macOS**：CI 產出的是 ad-hoc 簽章，首次執行**右鍵→打開**；正式 notarization 需 Apple Developer 帳號（$99/年）。
 
 ## 狀態
 
