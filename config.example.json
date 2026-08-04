@@ -1,0 +1,6 @@
+{
+  "url": "https://ai-island-web.snowrealm.pet",
+  "token": "貼上在 AI 島 /agent →「配對這台電腦」取得的裝置權杖",
+  "root": "C:\\Users\\你的名字\\AI島工作區",
+  "pollMs": 3000
+}

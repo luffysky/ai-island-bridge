@@ -1,0 +1,13 @@
+{
+  "name": "ai-island-bridge",
+  "version": "0.1.0",
+  "description": "AI 島桌面助手 — 行動代理 Bridge 客戶端（輪詢 AI 島、執行白名單本機工具、回報結果）",
+  "bin": { "ai-island-bridge": "index.js" },
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "engines": { "node": ">=18" },
+  "license": "UNLICENSED",
+  "private": true
+}
